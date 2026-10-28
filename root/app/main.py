@@ -52,6 +52,8 @@ class SalienceAgent(tt.Client):
     UNDO_COOLDOWN = 6
     # Number of most recent world states the agent avoids returning to.
     RECENT_STATES = 6
+    # Switch so that you can swap between weighted random choices and purely salience based choices
+    WEIGHTED_RANDOM = True
 
     # ID number that will be assigned to the next agent created.
     next_id = 0
@@ -404,6 +406,7 @@ class SalienceAgent(tt.Client):
             #    FAIL leaves the world unchanged,
             # 3. actions connecting more of the entities seen so far.
             choice = choices[index]
+
             salient = sum(
                 1 for entity in self._signature_entities(choice)
                 if self.salience.get(entity, 0.0) > 0.0
@@ -413,11 +416,23 @@ class SalienceAgent(tt.Client):
                 choice.get('type') == SUCCEED,
                 salient,
             )
-
-        best = max(tiebreak(index) for index in top)
-        top = [index for index in top if tiebreak(index) == best]
-        # If the tie still remains, make the final choice randomly.
-        return random.choice(top)
+        if(self.WEIGHTED_RANDOM):
+            # Use a weighted random choice based on the salience scores.
+            total_score = sum(scores[i] for i in candidates)
+            if total_score > 0:
+                weights = [scores[i] / total_score for i in candidates]
+                print(f"Random Choice Weights: ")
+                for i, w in sorted(zip(candidates, weights), key=lambda pair: -pair[1]):
+                    action = self._action_of(choices[i]) or {}
+                    print(f" [{i}] {w:.1%}: {choices[i].get('type')} {action.get('name', '')}")
+                return random.choices(candidates, weights=weights, k=1)[0]
+            else:
+                return random.choice(candidates)
+        else:    
+            best = max(tiebreak(i) for i in top)
+            top = [i for i in top if tiebreak(i) == best]
+            # If the tie still remains, make the final choice randomly.
+            return random.choice(top)
 
     def _choose_as_player(self, choices, history):
         succeed = [i for i, c in enumerate(choices) if c.get('type') == SUCCEED]

@@ -37,11 +37,6 @@ services:
     image: tt-web
     # Configure the server's environment variables.
     environment:
-      # Register the custom world mounted from the local tt-server checkout.
-      - world_file=/opt/tt/worlds/crown.json
-      - world_name=crown
-      - world_title=Crowned
-      - world_description=A story about an adventurer, an alchemist, and a crown.
       # Add an agent with these values to the database.
       - agent_name=${name}
       - agent_password=${password-}
@@ -51,21 +46,23 @@ services:
       - play_world=${world-}
       - agent_role=${role-}
       - play_partner=${name-}
+    # Volumes are special directories from the host or other containers.
+    volumes:
+      # This shared volume contains the server's public key so the agent can use it.
+      - certs:/etc/tt/certs
     # Allow the container to accept incoming network connections on these ports.
     ports:
-      - "80:80"   # HTTP
-      - "443:443"  # HTTPS
+      - "80:80"     # HTTP
+      - "443:443"   # HTTPS
       - "9005:9005" # Tandem Tales
       - "9006:9006" # Tandem Tales (WebSockets)
-    # Share the server's generated certificate with the Python agent.
-    volumes:
-      - certs:/etc/tt/certs
     # Detect when the server has started.
     healthcheck:
-      test: ["CMD-SHELL", "grep -q \"Server now listening\" /var/log/tt/log.txt && exit 0 || exit 1"]
-      interval: 500ms
-      timeout: 1s
-      retries: 10
+      # On the first success, create a temp file to avoid repeating the health check.
+      test: ["CMD-SHELL", "[ -f /tmp/healthy ] || (/usr/local/bin/check_tt_running && touch /tmp/healthy)"]
+      interval: 1s # Wait 1 second between checks.
+      timeout: 1s  # Fail if the script takes more than 1 second to run.
+      retries: 10  # This service is unhealthy if it fails 10 times.
 # Volumes shared between containers are defined here.
 volumes:
   # This volume contains the server's public key so it can be used by both server and agent.
