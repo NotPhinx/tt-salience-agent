@@ -46,7 +46,7 @@ class SalienceAgent(tt.Client):
     # Set to None to consent to every proposal.
     REFUSE_AT_OR_BELOW = 0.0
     # The game master gives up control after at most this many turns.
-    MAX_TURNS_BEFORE_PASS = 4
+    PASS_CHANCE = 0.3
     # For this many history turns after the player makes an exchange, the game
     # master will not propose anything that would reverse it.
     UNDO_COOLDOWN = 6
@@ -90,13 +90,14 @@ class SalienceAgent(tt.Client):
         self.prior_salience = {}
         # Entity IDs that could be the player character.
         self.player_ids = set()
+        self.not_player = set()
         self._processed_history = 0
         # Used to recognize a choice that repeats without changing the world.
         self.last_turn_code = None
         self.last_state_code = None
         self.state_code = None
-        self.gm_turns_since_pass = 0
-        self.next_forced_pass = 1
+        #always pass on first turn
+        self.first_turn = True
         # Codes of the most recent world states, oldest first.
         self.recent_states = []
         # (state code, action code) -> state code the action led to, learned
@@ -184,6 +185,7 @@ class SalienceAgent(tt.Client):
         the player's entity ID appears in the `consenting` list of all of
         them. Intersecting those lists narrows the field down to the player.
         """
+        candidates = set(candidates) - self.not_player
         if not candidates:
             return
         if not self.player_ids:
@@ -207,6 +209,40 @@ class SalienceAgent(tt.Client):
         consenting = [entities for entities in consenting if entities]
         if consenting:
             self._narrow_player(set.intersection(*consenting))
+
+    def _learn_player_as_game_master(self, choices, history):
+        """
+        The game master can only SUCCEED or FAIL actions that do not need the
+        player's consent; anything the player must agree to has to be
+        proposed. So a character consenting to one of the game master's own
+        SUCCEED or FAIL options cannot be the player.
+
+        The game master's PROPOSE options all need the player's consent, so
+        intersecting their consenting lists, minus the ruled-out characters,
+        leaves the player, even before the player has made a move.
+
+        When the game master is answering the player's proposal, its options
+        are that proposal's SUCCEED and FAIL, which do need the player's
+        consent, so nothing is learned from them.
+        """
+        answering = bool(history) and (
+            history[-1].get('role') == PLAYER
+            and history[-1].get('type') == PROPOSE
+        )
+        if answering:
+            return
+        for choice in choices:
+            if choice.get('type') in (SUCCEED, FAIL):
+                self.not_player |= self._consenting_entities(choice)
+        proposals = [
+            self._consenting_entities(choice) - self.not_player
+            for choice in choices
+            if choice.get('type') == PROPOSE
+        ]
+        proposals = [entities for entities in proposals if entities]
+        if proposals:
+            self._narrow_player(set.intersection(*proposals))
+        self.player_ids -= self.not_player
 
     def _involves_player(self, turn):
         return bool(self._signature_entities(turn) & self.player_ids)
@@ -393,6 +429,10 @@ class SalienceAgent(tt.Client):
             print(f"  [{index}] {scores[index]:.3f}: {choices[index].get('type')} {name} ({values})")
 
     def _best(self, choices, candidates):
+        if self.WEIGHTED_RANDOM:
+            pool = [i for i in candidates if choices[i].get('type') != FAIL]
+            candidates = pool if pool else candidates
+
         scores = {index: self._score(choices[index]) for index in candidates}
         self._log_scores(choices, scores)
         highest = max(scores.values())
@@ -470,9 +510,8 @@ class SalienceAgent(tt.Client):
         pass_index = next(
             (i for i, c in enumerate(choices) if c.get('type') == PASS), None
         )
-        player_just_passed = bool(history) and (
-            history[-1].get('role') == PLAYER and history[-1].get('type') == PASS
-        )
+        first_turn = self.first_turn
+        self.first_turn = False
 
         refused = self._refused_action_codes(history)
         recent = self._recent_player_exchanges(history)
@@ -494,33 +533,18 @@ class SalienceAgent(tt.Client):
             and not self._repeats_last(c)
         ]
 
-        if pass_index is not None and not player_just_passed:
-            self.gm_turns_since_pass += 1
-            player_is_focus = bool(candidates) and self._involves_player(
-                choices[max(candidates, key=lambda i: self._score(choices[i]))]
-            )
-            if (
-                not candidates
-                or self.gm_turns_since_pass >= self.next_forced_pass
-                or player_is_focus
-            ):
-                self._reset_pass_timer()
-                print(f"{self} passes control to the player.")
+        if pass_index is not None:
+            if first_turn:
+                print(f"{self} passes on the first turn")
+                return pass_index
+            if not candidates:
+                print(f"{self} has nothing safe to do and passes control to player")
+                return pass_index
+            if random.random() < self.PASS_CHANCE:
+                print(f"{self} passes control to player (off of 30% chance)")
                 return pass_index
 
-        if not candidates and pass_index is not None:
-            # Everything left would decide the player's fate without their
-            # consent. Hand control back instead, even if the player just
-            # passed to us.
-            self._reset_pass_timer()
-            print(f"{self} has nothing safe to do and passes control to the player.")
-            return pass_index
-
-        index = self._with_fallbacks(choices, candidates)
-        if choices[index].get('type') == PROPOSE:
-            #Proposing hands control to the player just as passing does
-            self._reset_pass_timer()
-        return index
+        return self._with_fallbacks(choices, candidates)
 
     def _with_fallbacks(self, choices, candidates):
         """
@@ -533,10 +557,6 @@ class SalienceAgent(tt.Client):
         if not candidates:
             candidates = list(range(len(choices)))
         return self._best(choices, candidates)
-
-    def _reset_pass_timer(self):
-        self.gm_turns_since_pass = 0
-        self.next_forced_pass = random.randint(1, self.MAX_TURNS_BEFORE_PASS)
 
 
     #Client callbacks
@@ -573,7 +593,7 @@ class SalienceAgent(tt.Client):
         self.transitions = {}
         self.last_change = None
         self._observed_history = 0
-        self._reset_pass_timer()
+        self.first_turn = True
         print(f"{self} has started its session as the {role} in world \"{world['name']}\".")
 
     def on_update(self, status):
@@ -596,6 +616,7 @@ class SalienceAgent(tt.Client):
             self._learn_player_from_choices(choices)
             index = self._choose_as_player(choices, history)
         else:
+            self._learn_player_as_game_master(choices, history)
             index = self._choose_as_game_master(choices, history)
 
         self.last_turn_code = choices[index].get('code')
