@@ -4,6 +4,18 @@ Plays an agent against a partner agent for a fixed number of story sessions.
     python3 evaluate.py --role gm --sessions 1000
     python3 evaluate.py --role player --sessions 1000
     python3 evaluate.py --agent random --role gm --sessions 1000
+    python3 evaluate.py --role gm --partner salience --sessions 1000
+
+The partner (the agent named "random" unless
+--partner says otherwise) must already be connected to the same server and
+waiting for a game. Each client started here asks the server for that partner,
+plays one story, and disconnects; this script repeats that until the requested
+number of sessions have finished.
+
+One line per finished session is appended to a CSV file (--out) with the
+server's session ID, so the session files the server saves can be matched to
+this run. If the script is stopped, running the same command again continues
+where it left off.
 """
 import argparse
 import csv
@@ -194,7 +206,7 @@ def run(args):
     print(
         f'Playing {args.sessions - done} sessions with the {args.agent} agent as '
         f'{Settings.role} against "{args.partner}" in world "{args.world}", '
-        f'{args.workers} at a time.'
+        f'{args.workers} at a time, salience filters {"on" if SalienceAgent.FILTERS else "off"}.'
     )
     hinted = False
     last_reported = done
@@ -248,8 +260,9 @@ if __name__ == '__main__':
     parser.add_argument('--workers', type=int, default=4,
                         help='sessions to play at the same time (default 4)')
     parser.add_argument('--out', default=None,
-                        help='CSV file to append results to (default eval_<role>.csv, '
-                             'or eval_random_<role>.csv for the random agent)')
+                        help='CSV file to append results to (default eval_<role>.csv; '
+                             'eval_random_<role>.csv for the random agent; '
+                             '..._vs_<partner>.csv for a partner other than random)')
     parser.add_argument('--url', default='localhost')
     parser.add_argument('--port', type=int, default=tt.DEFAULT_PORT)
     parser.add_argument('--report-every', type=int, default=25,
@@ -263,5 +276,10 @@ if __name__ == '__main__':
     arguments = parser.parse_args()
     if arguments.out is None:
         prefix = 'eval' if arguments.agent == 'salience' else f'eval_{arguments.agent}'
-        arguments.out = f'{prefix}_{arguments.role}.csv'
+        suffix = '' if arguments.partner == 'random' else f'_vs_{arguments.partner}'
+        # Runs with the salience agent's filters off go to their own file.
+        uses_salience = arguments.agent == 'salience' or arguments.partner == 'salience'
+        if uses_salience and not SalienceAgent.FILTERS:
+            suffix += '_nofilters'
+        arguments.out = f'{prefix}_{arguments.role}{suffix}.csv'
     run(arguments)

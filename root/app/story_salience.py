@@ -7,7 +7,7 @@ Computes the average salience of the stories in the server's session files.
     python3 story_salience.py sessions/ --show <session ID>
 
 How a story's salience is measured
-
+----------------------------------
 The same rule as the agent, applied by an outside observer to the whole story,
 so that stories from any pair of agents are measured the same way:
 
@@ -17,6 +17,14 @@ so that stories from any pair of agents are measured the same way:
     This is how connected the action is to what came before it.
   * After scoring, every entity's salience is multiplied by DECAY, and the
     entities in the action just chosen are set to REFRESH.
+
+An action is scored once, when it is first chosen. When one agent proposes an
+action and the other answers it (SUCCEED or FAIL), the answer is not scored
+again; it would always score 1.0, because the proposal just mentioned the same
+entities. PASS turns have no action and are skipped.
+
+A story's average salience is the mean score of its actions. The first action
+of every story scores 0, since nothing has been mentioned yet.
 """
 import argparse
 import csv
@@ -156,20 +164,31 @@ def show_story(path):
 
 
 def manifest_ids(paths):
-    ids = set()
+    """
+    Map each session ID to the run it came from, named after its manifest
+    file (eval_gm.csv -> eval_gm). The run keeps stories apart that have the
+    same agents but different settings, such as filters on and off.
+    """
+    ids = {}
     for path in paths:
+        run = os.path.splitext(os.path.basename(path))[0]
         with open(path, newline='') as file:
-            ids.update(row['session'] for row in csv.DictReader(file) if row.get('session'))
+            for row in csv.DictReader(file):
+                if row.get('session'):
+                    ids[row['session']] = run
     return ids
 
 
 def summarize(stories):
     groups = defaultdict(list)
     for story in stories:
-        groups[(story['gm'], story['player'], story['world'])].append(story)
-    for (gm, player, world), group in sorted(groups.items(), key=lambda item: str(item[0])):
+        groups[(story['run'], story['gm'], story['player'], story['world'])].append(story)
+    for (run, gm, player, world), group in sorted(groups.items(), key=lambda item: str(item[0])):
         with_actions = [s for s in group if s['actions'] > 0]
-        print(f'\ngame master: {gm}   player: {player}   world: {world}')
+        print()
+        if run:
+            print(f'run: {run}')
+        print(f'game master: {gm}   player: {player}   world: {world}')
         print(f'  stories: {len(group)}  (with at least one action: {len(with_actions)})')
         if with_actions:
             print(f"  actions per story: {_mean(s['actions'] for s in with_actions):.1f}")
@@ -194,7 +213,8 @@ if __name__ == '__main__':
         description='Average salience of the stories in a folder of session files.')
     parser.add_argument('sessions', help='folder containing the <session ID>.json files')
     parser.add_argument('--manifest', nargs='+', default=[],
-                        help='only use sessions listed in these evaluate.py CSV files')
+                        help='only use sessions listed in these evaluate.py CSV files; '
+                             'stories are grouped by the file they came from')
     parser.add_argument('--world', help='only use stories from this world')
     parser.add_argument('--csv', help='also write one row per story to this CSV file')
     parser.add_argument('--show', metavar='SESSION_ID',
@@ -219,6 +239,7 @@ if __name__ == '__main__':
             continue
         if args.world and story['world'] != args.world:
             continue
+        story['run'] = wanted.get(story['session'], '') if wanted is not None else ''
         stories.append(story)
 
     if not stories:
@@ -233,7 +254,7 @@ if __name__ == '__main__':
     summarize(stories)
 
     if args.csv:
-        fields = ['session', 'gm', 'player', 'world', 'outcome', 'actions'] + list(METRICS)
+        fields = ['session', 'run', 'gm', 'player', 'world', 'outcome', 'actions'] + list(METRICS)
         with open(args.csv, 'w', newline='') as file:
             writer = csv.DictWriter(file, fieldnames=fields)
             writer.writeheader()

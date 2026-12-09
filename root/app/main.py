@@ -1,14 +1,5 @@
-"""
-This is an example of a Tandem Tales agent and agent factory in Python. The
-agent chooses actions using a simple recency-based salience model. The factory
-continuously creates new agents as they are needed by the server.
 
-Every decision this agent makes is based on structured protocol data: entity
-IDs from action signatures, the `consenting` list on an action, turn types, and
-state codes. Natural language `description` fields are never read, because they
-are written for language models and are not a reliable basis for a symbolic
-policy.
-"""
+import os
 import random
 import time
 import tt
@@ -54,6 +45,13 @@ class SalienceAgent(tt.Client):
     RECENT_STATES = 6
     # Switch so that you can swap between weighted random choices and purely salience based choices
     WEIGHTED_RANDOM = True
+    # Switch for the action filters (harm to the player, refused proposals,
+    # undoing the player's exchanges, reflexive actions, returning to a recent
+    # state, repeating a no-op). When False, only the FAIL rules are kept.
+    # Set the environment variable SALIENCE_FILTERS=off to turn them off
+    # without editing this file.
+    #FILTERS = os.environ.get('SALIENCE_FILTERS', 'on').strip().lower() != 'off' #for running in terminal to turn off filters in a terminal docker exec command
+    FILTERS = True #use this if you are playing in browser and want to turn off filters without editing the file
 
     # ID number that will be assigned to the next agent created.
     next_id = 0
@@ -495,6 +493,10 @@ class SalienceAgent(tt.Client):
 
         # Otherwise propose something. Passing wastes the turn, so it is only
         # used when nothing else is available.
+        if not self.FILTERS:
+            # Filters switched off: every action is a candidate.
+            candidates = [i for i, c in enumerate(choices) if c.get('type') != PASS]
+            return self._with_fallbacks(choices, candidates)
         refused = self._refused_action_codes(history)
         candidates = [
             i for i, c in enumerate(choices)
@@ -513,9 +515,35 @@ class SalienceAgent(tt.Client):
         first_turn = self.first_turn
         self.first_turn = False
 
+        if not self.FILTERS:
+            # Filters switched off: only the FAIL rule is kept, so the player
+            # never fails at an action it chose.
+            candidates = [
+                i for i, c in enumerate(choices)
+                if c.get('type') != PASS
+                and not (c.get('type') == FAIL and self._player_consents(c))
+            ]
+        else:
+            candidates = self._filtered_gm_candidates(choices, history)
+
+        if pass_index is not None:
+            if first_turn:
+                print(f"{self} passes on the first turn")
+                return pass_index
+            if not candidates:
+                print(f"{self} has nothing safe to do and passes control to player")
+                return pass_index
+            if random.random() < self.PASS_CHANCE:
+                print(f"{self} passes control to player (off of 30% chance)")
+                return pass_index
+
+        return self._with_fallbacks(choices, candidates)
+
+    def _filtered_gm_candidates(self, choices, history):
+        """The game master's candidates with every filter applied."""
         refused = self._refused_action_codes(history)
         recent = self._recent_player_exchanges(history)
-        candidates = [
+        return [
             i for i, c in enumerate(choices)
             if c.get('type') != PASS
             and self._action_code(c) not in refused
@@ -532,19 +560,6 @@ class SalienceAgent(tt.Client):
             and not self._skip_recent_state(c, allow_player_choice=True)
             and not self._repeats_last(c)
         ]
-
-        if pass_index is not None:
-            if first_turn:
-                print(f"{self} passes on the first turn")
-                return pass_index
-            if not candidates:
-                print(f"{self} has nothing safe to do and passes control to player")
-                return pass_index
-            if random.random() < self.PASS_CHANCE:
-                print(f"{self} passes control to player (off of 30% chance)")
-                return pass_index
-
-        return self._with_fallbacks(choices, candidates)
 
     def _with_fallbacks(self, choices, candidates):
         """
@@ -594,7 +609,8 @@ class SalienceAgent(tt.Client):
         self.last_change = None
         self._observed_history = 0
         self.first_turn = True
-        print(f"{self} has started its session as the {role} in world \"{world['name']}\".")
+        filters = 'on' if self.FILTERS else 'off'
+        print(f"{self} has started its session as the {role} in world \"{world['name']}\" (filters {filters}).")
 
     def on_update(self, status):
         """

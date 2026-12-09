@@ -1,0 +1,111 @@
+run: eval_gm
+game master: salience   player: random   world: crown
+  stories: 1000  (with at least one action: 997)
+  actions per story: 39.2
+  avg_salience: 0.560  (std 0.060, min 0.347, max 0.917, 997 stories)
+  avg_salience_gm_choices: 0.628  (std 0.064, min 0.339, max 0.863, 996 stories)
+  avg_salience_player_choices: 0.365  (std 0.141, min 0.000, max 0.965, 993 stories)
+  how the stories ended:
+      481  died(Adventurer)
+      228  no ending: Control has been passed 6 times without any progress.
+      196  softlocked()
+       41  crowned(Bandit)
+       30  crowned(Adventurer)
+       10  crowned(Heir)
+        9  crowned(Alchemist)
+        5  crowned(Guard)
+
+run: eval_gm_nofilters
+game master: salience   player: random   world: crown
+  stories: 1000  (with at least one action: 996)
+  actions per story: 14.2
+  avg_salience: 0.632  (std 0.092, min 0.250, max 0.907, 996 stories)
+  avg_salience_gm_choices: 0.744  (std 0.129, min 0.250, max 1.000, 996 stories)
+  avg_salience_player_choices: 0.313  (std 0.209, min 0.000, max 1.000, 972 stories)
+  how the stories ended:
+      937  died(Adventurer)
+       38  no ending: Control has been passed 6 times without any progress.
+       18  softlocked()
+        4  crowned(Bandit)
+        3  crowned(Heir)
+
+run: eval_gm_vs_salience
+game master: salience   player: salience   world: crown
+  stories: 1000  (with at least one action: 1000)
+  actions per story: 65.9
+  avg_salience: 0.549  (std 0.039, min 0.333, max 0.673, 1000 stories)
+  avg_salience_gm_choices: 0.617  (std 0.054, min 0.250, max 0.795, 1000 stories)
+  avg_salience_player_choices: 0.438  (std 0.101, min 0.000, max 0.677, 1000 stories)
+  how the stories ended:
+      599  softlocked()
+      244  crowned(Adventurer)
+       61  died(Adventurer)
+       47  crowned(Bandit)
+       21  crowned(Heir)
+       17  no ending: Control has been passed 6 times without any progress.
+        6  crowned(Alchemist)
+        5  crowned(Guard)
+
+run: eval_gm_vs_salience_nofilters
+game master: salience   player: salience   world: crown
+  stories: 1000  (with at least one action: 1000)
+  actions per story: 13.3
+  avg_salience: 0.639  (std 0.087, min 0.338, max 0.881, 1000 stories)
+  avg_salience_gm_choices: 0.771  (std 0.125, min 0.250, max 1.000, 997 stories)
+  avg_salience_player_choices: 0.358  (std 0.211, min 0.000, max 0.833, 1000 stories)
+  how the stories ended:
+      951  died(Adventurer)
+       28  no ending: Control has been passed 6 times without any progress.
+       19  softlocked()
+        1  crowned(Bandit)
+        1  crowned(Adventurer)
+
+run: eval_player
+game master: random   player: salience   world: crown
+  stories: 1000  (with at least one action: 1000)
+  actions per story: 51.1
+  avg_salience: 0.387  (std 0.073, min 0.000, max 0.700, 1000 stories)
+  avg_salience_gm_choices: 0.377  (std 0.089, min 0.000, max 0.875, 1000 stories)
+  avg_salience_player_choices: 0.403  (std 0.100, min 0.000, max 0.889, 979 stories)
+  how the stories ended:
+      757  died(Adventurer)
+      154  softlocked()
+       57  no ending: Control has been passed 6 times without any progress.
+       22  crowned(Adventurer)
+        9  crowned(Bandit)
+        1  crowned(Heir)
+
+run: eval_player_nofilters
+game master: random   player: salience   world: crown
+  stories: 1000  (with at least one action: 1000)
+  actions per story: 40.1
+  avg_salience: 0.384  (std 0.076, min 0.000, max 0.750, 1000 stories)
+  avg_salience_gm_choices: 0.356  (std 0.091, min 0.000, max 0.750, 1000 stories)
+  avg_salience_player_choices: 0.433  (std 0.128, min 0.000, max 1.000, 980 stories)
+  how the stories ended:
+      841  died(Adventurer)
+       97  softlocked()
+       46  no ending: Control has been passed 6 times without any progress.
+        9  crowned(Adventurer)
+        3  crowned(Alchemist)
+        2  crowned(Heir)
+        2  crowned(Bandit)
+
+run: eval_random_gm
+game master: random   player: random   world: crown
+  stories: 1000  (with at least one action: 999)
+  actions per story: 42.8
+  avg_salience: 0.370  (std 0.078, min 0.000, max 0.664, 999 stories)
+  avg_salience_gm_choices: 0.366  (std 0.089, min 0.000, max 0.718, 999 stories)
+  avg_salience_player_choices: 0.367  (std 0.129, min 0.000, max 0.833, 961 stories)
+  how the stories ended:
+      794  died(Adventurer)
+      105  softlocked()
+       87  no ending: Control has been passed 6 times without any progress.
+        7  crowned(Adventurer)
+        4  crowned(Bandit)
+        1  crowned(Heir)
+        1  crowned(Alchemist)
+        1  crowned(Guard)
+
+Wrote 7000 stories to stories.csv.
